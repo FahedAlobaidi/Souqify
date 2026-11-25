@@ -610,7 +610,13 @@ namespace Souqify.Infrastructure.Migrations
 
                     b.HasIndex("OptionId");
 
-                    b.HasIndex("SpecAttributeId");
+                    b.HasIndex("SpecAttributeId", "NumberValue");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("SpecAttributeId", "NumberValue"), new[] { "ProductId" });
+
+                    b.HasIndex("SpecAttributeId", "OptionId");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex("SpecAttributeId", "OptionId"), new[] { "ProductId" });
 
                     b.HasIndex("ProductId", "SpecAttributeId", "OptionId")
                         .IsUnique();

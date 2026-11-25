@@ -22,12 +22,12 @@ namespace Souqify.Infrastructure.Queries
             _souqifyDbContext = context;
         }
 
-        public async Task<PagedList<ProductListDto>> GetAllProductsAsync(ProductQueryParams productQueryParams,List<Guid>? categoryIds)
+        public async Task<PagedList<ProductListDto>> GetAllProductsAsync(ProductQueryParams productQueryParams,List<Guid>? categoryIds, Dictionary<Guid,SpecValue> specValues)
         {
             var collection = _souqifyDbContext.Products.AsNoTracking().Where(p => p.IsActive);
 
 
-            collection = ApplyFilter(productQueryParams, categoryIds ,collection);
+            collection = ApplyFilter(productQueryParams, categoryIds ,collection,specValues);
             var totalItems = await collection.CountAsync();
 
             var dtoCollection = collection.Select(p => new ProductListDto
@@ -196,7 +196,7 @@ namespace Souqify.Infrastructure.Queries
                         spec.Values.Add(row.BoolValue == true ? "Yes" : "No");
                         break;
                     case SpecDataType.Text:
-                        spec.Values.Add(row.TextValue!);
+                         spec.Values.Add(row.TextValue!);
                         break;
                 }
             }
@@ -217,7 +217,7 @@ namespace Souqify.Infrastructure.Queries
             }).FirstOrDefaultAsync();
         }
 
-        private IQueryable<Product> ApplyFilter(ProductQueryParams productQueryParams, List<Guid>? categoryIds, IQueryable<Product> collection)
+        private IQueryable<Product> ApplyFilter(ProductQueryParams productQueryParams, List<Guid>? categoryIds, IQueryable<Product> collection, Dictionary<Guid, SpecValue> specValues)
         {
             //have to make sort, if the sort is null or empty it will call default
             collection = ApplySort(productQueryParams.Sort?.Trim() ?? string.Empty, collection);
@@ -240,6 +240,48 @@ namespace Souqify.Infrastructure.Queries
             if (productQueryParams.MaxPrice.HasValue)
             {
                 collection = collection.Where(p => p.BasePrice <= productQueryParams.MaxPrice);
+            }
+
+            collection = ApplySpecFilters(collection, specValues);
+
+            return collection;
+        }
+
+        private IQueryable<Product> ApplySpecFilters(IQueryable<Product> collection,Dictionary<Guid, SpecValue> specValues)
+        {
+            foreach(var pair in  specValues)
+            {
+                var specAttId= pair.Key;
+                var specValue = pair.Value;
+
+                //filter the options
+                if(specValue.SpecOptionIds != null &&  specValue.SpecOptionIds.Count > 0)
+                {
+                    collection = collection.Where(p => p.SpecValues.Any(sv=>sv.SpecAttributeId==specAttId && (sv.OptionId!= null && specValue.SpecOptionIds.Contains(sv.OptionId.Value))));
+                }
+
+                //filter the number checkboxes, e.g. spec.vram_gb=12,16
+                if (specValue.NumberValues.Count > 0)
+                {
+                    collection = collection.Where(p => p.SpecValues.Any(sv => sv.SpecAttributeId == specAttId && sv.NumberValue != null && specValue.NumberValues.Contains(sv.NumberValue.Value)));
+                }
+
+                //filter the number range, both ends included. Two Any calls are safe: a product has only one Number row per question.
+                if (specValue.Min.HasValue)
+                {
+                    collection = collection.Where(p => p.SpecValues.Any(sv => sv.SpecAttributeId == specAttId && sv.NumberValue >= specValue.Min.Value));
+                }
+
+                if (specValue.Max.HasValue)
+                {
+                    collection = collection.Where(p => p.SpecValues.Any(sv => sv.SpecAttributeId == specAttId && sv.NumberValue <= specValue.Max.Value));
+                }
+
+                //filter yes/no, e.g. spec.has_rgb=true
+                if (specValue.BoolValue.HasValue)
+                {
+                    collection = collection.Where(p => p.SpecValues.Any(sv => sv.SpecAttributeId == specAttId && sv.BoolValue == specValue.BoolValue.Value));
+                }
             }
 
             return collection;

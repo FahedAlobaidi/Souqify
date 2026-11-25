@@ -8,7 +8,10 @@ using Souqify.Application.Exceptions;
 using Souqify.Application.Interfaces;
 using Souqify.Application.Models;
 using Souqify.Domain.Entities;
+using Souqify.Domain.Entities.Enums;
+using System.Globalization;
 using System.Reflection.Metadata;
+using System.Runtime.CompilerServices;
 
 
 namespace Souqify.Application.Services
@@ -21,15 +24,17 @@ namespace Souqify.Application.Services
         private readonly ICategoryRepository _categoryRepository;
         private readonly IProductQueries _productQueries;
         private readonly IAdminProductQueries _adminProductQueries;
+        private readonly ISpecQueries _specQueries;
         private readonly IMapper _mapper;
 
-        public ProductService(IProductRepository productRepository,ICategoryQueries categoryQueries,ICategoryRepository categoryRepository,IAdminProductQueries adminProductQueries,IMapper mapper,IProductQueries productQueries)
+        public ProductService(IProductRepository productRepository,ICategoryQueries categoryQueries,ICategoryRepository categoryRepository,IAdminProductQueries adminProductQueries,ISpecQueries specQueries,IMapper mapper,IProductQueries productQueries)
         {
             _productRepository = productRepository;
             _categoryQueries = categoryQueries;
             _categoryRepository = categoryRepository;
             _productQueries = productQueries;
             _adminProductQueries = adminProductQueries;
+            _specQueries = specQueries;
             _mapper = mapper;
         }
 
@@ -152,18 +157,115 @@ namespace Souqify.Application.Services
         {
 
             List<Guid> categoryIds = new();
+            Dictionary<Guid, SpecValue> specFilterDict = new();
 
             if (!string.IsNullOrWhiteSpace(productQueryParams.Category))
             {
                 categoryIds = await GetCategoryAndDescendantIdsAsync(productQueryParams.Category);
             }
-            
-            var pagedProducts = await _productQueries.GetAllProductsAsync(productQueryParams,categoryIds);
+            if (productQueryParams.SpecFilters != null && productQueryParams.SpecFilters.Count > 0)
+            {
+                if (categoryIds.Count == 0)
+                    throw new BadRequestException("Spec filters need a category, for example category=graphic-cards.");
+
+                if(categoryIds.Count >1)
+                    throw new BadRequestException($"'{productQueryParams.Category}' is a parent category. Spec filters only work on a last-level category, like graphic-cards.");
+
+
+                specFilterDict = await GetSpecFilterValuesAsync(categoryIds[0], productQueryParams.SpecFilters);
+            }
+
+            var pagedProducts = await _productQueries.GetAllProductsAsync(productQueryParams,categoryIds,specFilterDict);
 
             return pagedProducts;
         }
 
-        private async Task<List<Guid>> GetCategoryAndDescendantIdsAsync(string slug)
+        // CAT-5: checks every spec filter against this category's form and turns its text into Ids and numbers.
+        // A key that isn't on the form, isn't filterable, or a value that doesn't fit the question's DataType is a 400.
+        private async Task<Dictionary<Guid, SpecValue>> GetSpecFilterValuesAsync(Guid categoryId, List<SpecFilter> specFilters)
+        {
+            var categoryForm = await _specQueries.GetCategoryFormAsync(categoryId);
+
+            var categoryFormDict = categoryForm.ToDictionary(cf => cf.Key);
+
+            Dictionary<Guid, SpecValue> specValueDict = new();
+
+            foreach (var specFilter in specFilters)
+            {
+                // The key must be a question on this category's form, and the admin must have made it filterable.
+                if (!categoryFormDict.TryGetValue(specFilter.Key, out var categorySpecForm))
+                    throw new BadRequestException($"'{specFilter.Key}' is not a filter for this category.");
+
+                if (!categorySpecForm.IsFilterable)
+                    throw new BadRequestException($"'{specFilter.Key}' can't be used as a filter.");
+
+                // A new SpecValue for every filter, so each dictionary entry holds only its own values.
+                SpecValue specValue = new();
+
+                // The question's DataType decides what the text in Values means.
+                switch (categorySpecForm.DataType)
+                {
+                    case SpecDataType.Option:
+                    case SpecDataType.MultiOption:
+                        if (specFilter.Min.HasValue || specFilter.Max.HasValue)
+                            throw new BadRequestException($"'{specFilter.Key}' is a choice question, so it can't have a min or a max.");
+
+                        if (specFilter.Values.Count == 0)
+                            throw new BadRequestException($"'{specFilter.Key}' needs at least one option.");
+
+                        // Each slug is looked up only in this question's options, so "atx" can't match another question's "atx".
+                        foreach (var slug in specFilter.Values)
+                        {
+                            var option = categorySpecForm.Options.FirstOrDefault(o => o.Slug == slug);
+
+                            if (option == null)
+                                throw new BadRequestException($"'{slug}' is not one of the choices for '{specFilter.Key}'.");
+
+                            specValue.SpecOptionIds.Add(option.Id);
+                        }
+                        break;
+
+                    case SpecDataType.Number:
+                        if (specFilter.Values.Count == 0 && !specFilter.Min.HasValue && !specFilter.Max.HasValue)
+                            throw new BadRequestException($"'{specFilter.Key}' needs a number, a min or a max.");
+
+                        // The number checkboxes, e.g. spec.vram_gb=12,16
+                        foreach (var text in specFilter.Values)
+                        {
+                            if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var number))
+                                throw new BadRequestException($"'{text}' is not a number for '{specFilter.Key}'.");
+
+                            specValue.NumberValues.Add(number);
+                        }
+
+                        // Only true when both are sent and min is bigger. A missing one makes the comparison false.
+                        if (specFilter.Min > specFilter.Max)
+                            throw new BadRequestException($"The min of '{specFilter.Key}' is bigger than its max.");
+
+                        specValue.Min = specFilter.Min;
+                        specValue.Max = specFilter.Max;
+                        break;
+
+                    case SpecDataType.Boolean:
+                        // Only one answer makes sense here: true or false.
+                        if (specFilter.Values.Count != 1 || !bool.TryParse(specFilter.Values[0], out var boolValue))
+                            throw new BadRequestException($"'{specFilter.Key}' needs true or false.");
+
+                        specValue.BoolValue = boolValue;
+                        break;
+
+                    default:
+                        // Text questions can never be filterable, so this is only a safety net.
+                        throw new BadRequestException($"'{specFilter.Key}' can't be used as a filter.");
+                }
+
+                specValueDict.Add(categorySpecForm.SpecAttributeId, specValue);
+            }
+
+            return specValueDict;
+        }
+
+        private async Task<List<Guid>>? GetCategoryAndDescendantIdsAsync(string slug)
         {
             var categories=await _categoryQueries.GetAllCategoriesAsync();
 

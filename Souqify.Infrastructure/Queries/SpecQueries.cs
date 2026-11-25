@@ -5,6 +5,8 @@ using Souqify.Application.DTOs.Specs;
 using Souqify.Application.Interfaces;
 using Souqify.Domain.Entities;
 using Souqify.Domain.Entities.Enums;
+using Stripe;
+using Stripe.Issuing;
 
 namespace Souqify.Infrastructure.Queries
 {
@@ -38,6 +40,24 @@ namespace Souqify.Infrastructure.Queries
             });
 
             return await specAttributeDtos.ToListAsync();
+        }
+
+        public async Task<List<Guid>> GetSpecAttributeIdsByKeys(List<string> keys)
+        {
+            var collection = _souqifyDbContext.SpecAttributes.AsNoTracking().Where(sa => keys.Contains(sa.Key));
+
+            var specAttributIds = await collection.Select(sa => sa.Id).ToListAsync();
+
+            return specAttributIds;
+        }
+
+        public async Task<List<Guid>> GetSpecOptionIdsBySlugs(List<string> slugs)
+        {
+            var collection = _souqifyDbContext.SpecOptions.AsNoTracking().Where(sq => slugs.Contains(sq.Slug));
+
+            var specOptionIds = await collection.Select(sq => sq.Id).ToListAsync();
+
+            return specOptionIds;
         }
 
         public async Task<IEnumerable<CategoryFormSpecDto>> GetCategoryFormAsync(Guid categoryId)

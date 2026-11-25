@@ -8,6 +8,8 @@ namespace Souqify.Application.Interfaces
     {
         Task<IEnumerable<SpecAttributeDto>> GetAllSpecAttributesAsync();
         Task<IEnumerable<CategoryFormSpecDto>> GetCategoryFormAsync(Guid categoryId);
+        Task<List<Guid>> GetSpecAttributeIdsByKeys(List<string> keys);
+        Task<List<Guid>> GetSpecOptionIdsBySlugs(List<string> slugs);
         Task<ProductSpecsDto?> GetProductSpecsAsync(Guid productId);
     }
 }

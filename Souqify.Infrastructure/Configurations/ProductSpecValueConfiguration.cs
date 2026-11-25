@@ -21,6 +21,13 @@ namespace Souqify.Infrastructure.Configurations
             // OptionId is null for Number, Boolean and Text answers. AreNullsDistinct(false) makes those nulls equal, so a product can't get two vram_gb rows.
             builder.HasIndex(psv => new { psv.ProductId, psv.SpecAttributeId, psv.OptionId }).IsUnique().AreNullsDistinct(false);
 
+            // CAT-5 option filters: sorted by question then option, so "which products have rtx-5070?" jumps straight to those rows.
+            // IncludeProperties keeps ProductId inside the index, so Postgres gets the product without opening the table row.
+            builder.HasIndex(psv => new { psv.SpecAttributeId, psv.OptionId }).IncludeProperties(psv => psv.ProductId);
+
+            // CAT-5 number filters: sorted by question then number, so "vram_gb from 12 to 16" reads one range of the index.
+            builder.HasIndex(psv => new { psv.SpecAttributeId, psv.NumberValue }).IncludeProperties(psv => psv.ProductId);
+
             builder.HasOne(psv => psv.Product)
                 .WithMany(p => p.SpecValues)
                 .HasForeignKey(psv => psv.ProductId)

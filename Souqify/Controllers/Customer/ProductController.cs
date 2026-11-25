@@ -26,6 +26,9 @@ namespace Souqify.Controllers.Customer
         [HttpGet(Name = "GetAllProducts")]
         public async Task<ActionResult<IEnumerable<ProductListDto>>> GetAllProducts([FromQuery] ProductQueryParams productQueryParams)
         {
+            // Model binding can't fill SpecFilters: names like spec.vram_gb.min match no property. So the parser reads them from the query.
+            productQueryParams.SpecFilters = SpecFilterParser.FileStyleUriParser(Request.Query);
+
             var products = await _productService.GetProductsAsync(productQueryParams);
 
             var previousPageLink = products.HasPrevious ? CreateProductUri(productQueryParams, PaginationLinkType.PreviousPage) : null;
@@ -85,41 +88,50 @@ namespace Souqify.Controllers.Customer
             switch (type)
             {
                 case PaginationLinkType.PreviousPage:
-                    return Url.Link("GetAllProducts", new
-                    {
-                        sort = productQueryParams.Sort,
-                        currentPage = productQueryParams.CurrentPage - 1,
-                        pageSize = productQueryParams.PageSize,
-                        minPrice = productQueryParams.MinPrice,
-                        maxPrice = productQueryParams.MaxPrice,
-                        category = productQueryParams.Category,
-                        brand = productQueryParams.Brand
-                    });
+                    return Url.Link("GetAllProducts",CreateProductRouteValues(productQueryParams,-1));
 
                 case PaginationLinkType.NextPage:
-                    return Url.Link("GetAllProducts", new
-                    {
-                        sort = productQueryParams.Sort,
-                        currentPage = productQueryParams.CurrentPage + 1,
-                        pageSize = productQueryParams.PageSize,
-                        minPrice = productQueryParams.MinPrice,
-                        maxPrice = productQueryParams.MaxPrice,
-                        category = productQueryParams.Category,
-                        brand = productQueryParams.Brand
-                    });
+                    return Url.Link("GetAllProducts", CreateProductRouteValues(productQueryParams,1));
 
                 default:
-                    return Url.Link("GetAllProducts", new
-                    {
-                        sort = productQueryParams.Sort,
-                        currentPage = productQueryParams.CurrentPage,
-                        pageSize = productQueryParams.PageSize,
-                        minPrice = productQueryParams.MinPrice,
-                        maxPrice = productQueryParams.MaxPrice,
-                        category = productQueryParams.Category,
-                        brand = productQueryParams.Brand
-                    });
+                    return Url.Link("GetAllProducts", CreateProductRouteValues(productQueryParams,0));
             }
+        }
+
+        private RouteValueDictionary CreateProductRouteValues(ProductQueryParams productQueryParams,int pageOffset)
+        {
+            var values = new RouteValueDictionary
+            {
+                ["sort"] = productQueryParams.Sort,
+                ["currentPage"] = productQueryParams.CurrentPage + pageOffset,
+                ["pageSize"] = productQueryParams.PageSize,
+                ["minPrice"] = productQueryParams.MinPrice,
+                ["maxPrice"] = productQueryParams.MaxPrice,
+                ["category"] = productQueryParams.Category,
+                ["brand"] = productQueryParams.Brand
+            };
+
+            if(productQueryParams.SpecFilters != null )
+            {
+                foreach( var filter in productQueryParams.SpecFilters)
+                {
+                    if(filter.Values.Count > 0)
+                    {
+                        values["spec." + filter.Key] = string.Join(",", filter.Values);
+                    }
+                    if (filter.Min.HasValue)
+                    {
+                        values["spec." + filter.Key + ".min"] = filter.Min.Value;
+                    }
+                    if(filter.Max.HasValue)
+                    {
+                        values["spec." + filter.Key + ".max"] = filter.Max.Value;
+                    }
+                }
+            }
+
+            return values;
+
         }
     }
 }
