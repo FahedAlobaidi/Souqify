@@ -3,10 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Souqify.Application.DTOs.Admin;
 using Souqify.Application.DTOs.Specs;
 using Souqify.Application.Interfaces;
+using Souqify.Application.Models;
 using Souqify.Domain.Entities;
 using Souqify.Domain.Entities.Enums;
-using Stripe;
-using Stripe.Issuing;
 
 namespace Souqify.Infrastructure.Queries
 {
@@ -40,24 +39,6 @@ namespace Souqify.Infrastructure.Queries
             });
 
             return await specAttributeDtos.ToListAsync();
-        }
-
-        public async Task<List<Guid>> GetSpecAttributeIdsByKeys(List<string> keys)
-        {
-            var collection = _souqifyDbContext.SpecAttributes.AsNoTracking().Where(sa => keys.Contains(sa.Key));
-
-            var specAttributIds = await collection.Select(sa => sa.Id).ToListAsync();
-
-            return specAttributIds;
-        }
-
-        public async Task<List<Guid>> GetSpecOptionIdsBySlugs(List<string> slugs)
-        {
-            var collection = _souqifyDbContext.SpecOptions.AsNoTracking().Where(sq => slugs.Contains(sq.Slug));
-
-            var specOptionIds = await collection.Select(sq => sq.Id).ToListAsync();
-
-            return specOptionIds;
         }
 
         public async Task<IEnumerable<CategoryFormSpecDto>> GetCategoryFormAsync(Guid categoryId)
@@ -145,6 +126,52 @@ namespace Souqify.Infrastructure.Queries
                 }
             }
             return new ProductSpecsDto { RowVersion = product.RowVersion, Values = updateSpecValues };
+        }
+
+        // CAT-6: per option, how many active products in this category picked it. o1 (RTX 5070) -> 3
+        public async Task<List<SpecOptionCount>> GetSpecOptionCountsAsync(Guid categoryId)
+        {
+            var collection = _souqifyDbContext.ProductSpecValues.AsNoTracking().Where(sv => sv.Product!.IsActive && sv.Product.CategoryId == categoryId);
+
+            var collectionDto = collection.Where(sv => sv.OptionId != null).GroupBy(sv => sv.OptionId).Select(g => new SpecOptionCount
+            {
+                OptionId = g.Key!.Value,
+                Count = g.Count()
+            });
+
+            return await collectionDto.ToListAsync();
+        }
+
+        // CAT-6: per Number question and per number, how many active products have it. Video Memory 12 -> 3, 16 -> 2
+        // Sorted by the number, so the sidebar shows 8 GB, 12 GB, 16 GB in that order.
+        public async Task<List<SpecNumberCount>> GetSpecNumberCountsAsync(Guid categoryId)
+        {
+            var collection = _souqifyDbContext.ProductSpecValues.AsNoTracking().Where(sv => sv.Product!.IsActive && sv.Product.CategoryId == categoryId);
+
+            var dtoCollection = collection.Where(sv => sv.NumberValue != null).GroupBy(sv => new { sv.SpecAttributeId, sv.NumberValue }).Select(g => new SpecNumberCount
+            {
+                SpecAttributeId = g.Key.SpecAttributeId,
+                Count = g.Count(),
+                Number = g.Key.NumberValue!.Value
+            }).OrderBy(c => c.Number);
+
+            return await dtoCollection.ToListAsync();
+        }
+
+        // CAT-6: per yes/no question, how many active products said yes and how many said no. wifi true -> 4, false -> 2
+        // Same grouping idea as the numbers: question and answer together, so two yes/no questions never mix.
+        public async Task<List<SpecBoolCount>> GetSpecBoolCountsAsync(Guid categoryId)
+        {
+            var collection = _souqifyDbContext.ProductSpecValues.AsNoTracking().Where(sv => sv.Product!.IsActive && sv.Product.CategoryId == categoryId);
+
+            var dtoCollection = collection.Where(sv => sv.BoolValue != null).GroupBy(sv => new { sv.SpecAttributeId, sv.BoolValue }).Select(g => new SpecBoolCount
+            {
+                SpecAttributeId = g.Key.SpecAttributeId,
+                Value = g.Key.BoolValue!.Value,
+                Count = g.Count()
+            });
+
+            return await dtoCollection.ToListAsync();
         }
     }
 }

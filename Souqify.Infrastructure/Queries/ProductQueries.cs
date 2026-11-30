@@ -1,6 +1,7 @@
 ﻿
 using Microsoft.EntityFrameworkCore;
 using Souqify.Application.DTOs.Cart;
+using Souqify.Application.DTOs.Category;
 using Souqify.Application.DTOs.Image;
 using Souqify.Application.DTOs.Product;
 using Souqify.Application.DTOs.Variant;
@@ -196,7 +197,7 @@ namespace Souqify.Infrastructure.Queries
                         spec.Values.Add(row.BoolValue == true ? "Yes" : "No");
                         break;
                     case SpecDataType.Text:
-                         spec.Values.Add(row.TextValue!);
+                        spec.Values.Add(row.TextValue!);
                         break;
                 }
             }
@@ -215,6 +216,31 @@ namespace Souqify.Infrastructure.Queries
                 ImageUrl = pi.ImageUrl,
                 IsMain = pi.IsMain
             }).FirstOrDefaultAsync();
+        }
+
+        public async Task<List<BrandCountDto>> GetBrandCountsAsync(List<Guid> categoryIds)
+        {
+            var collection = _souqifyDbContext.Products.AsNoTracking().Where(p => p.IsActive && categoryIds.Contains(p.CategoryId));
+
+            var dtoCollection = collection.GroupBy(p => p.Brand).Select(g => new BrandCountDto
+            {
+                Brand = g.Key,
+                Count = g.Count()
+            }).OrderByDescending(bc=>bc.Count).ThenBy(bc=>bc.Brand); // the brand with the most products first, ties A to Z
+
+            return await dtoCollection.ToListAsync();
+        }
+
+        public async Task<PriceRange> GetPriceRangeAsync(List<Guid> categoryIds)
+        {
+            var collection = _souqifyDbContext.Products.AsNoTracking().Where(p => p.IsActive && categoryIds.Contains(p.CategoryId));
+
+            PriceRange priceRange=new PriceRange();
+
+            priceRange.Min = await collection.MinAsync(p => (decimal?)p.BasePrice);
+            priceRange.Max= await collection.MaxAsync(p => (decimal?)p.BasePrice);
+
+            return priceRange;
         }
 
         private IQueryable<Product> ApplyFilter(ProductQueryParams productQueryParams, List<Guid>? categoryIds, IQueryable<Product> collection, Dictionary<Guid, SpecValue> specValues)

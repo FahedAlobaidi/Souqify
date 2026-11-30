@@ -10,5 +10,6 @@ namespace Souqify.Application.Interfaces
     public interface ICategoryService
     {
         public Task<CategoryDto> AddCategoryAsync(CreateCategoryDto createCategoryDto);
+        public Task<CategoryFiltersDto> GetCategoryFiltersAsync(string slug);
     }
 }

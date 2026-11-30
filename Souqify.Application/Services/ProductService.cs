@@ -5,13 +5,13 @@ using Souqify.Application.DTOs.Image;
 using Souqify.Application.DTOs.Product;
 using Souqify.Application.DTOs.Variant;
 using Souqify.Application.Exceptions;
+using Souqify.Application.Helpers;
 using Souqify.Application.Interfaces;
 using Souqify.Application.Models;
 using Souqify.Domain.Entities;
 using Souqify.Domain.Entities.Enums;
 using System.Globalization;
 using System.Reflection.Metadata;
-using System.Runtime.CompilerServices;
 
 
 namespace Souqify.Application.Services
@@ -155,7 +155,6 @@ namespace Souqify.Application.Services
 
         public async Task<PagedList<ProductListDto>> GetProductsAsync(ProductQueryParams productQueryParams)
         {
-
             List<Guid> categoryIds = new();
             Dictionary<Guid, SpecValue> specFilterDict = new();
 
@@ -265,36 +264,15 @@ namespace Souqify.Application.Services
             return specValueDict;
         }
 
-        private async Task<List<Guid>>? GetCategoryAndDescendantIdsAsync(string slug)
+        private async Task<List<Guid>> GetCategoryAndDescendantIdsAsync(string slug)
         {
             var categories=await _categoryQueries.GetAllCategoriesAsync();
 
-            var root = categories.FirstOrDefault(c => c.Slug == slug);
+            // On the products list an unknown category is a bad filter value, so 400 (the filters endpoint uses 404).
+            var categoryIds = CategoryTreeHelper.GetCategoryAndDescendantIds(categories, slug)
+                ?? throw new BadRequestException("There is no category with this slug");
 
-            if (root == null)
-                throw new BadRequestException("There is no category with this slug");
-
-            var childrenByParent=categories.Where(c=>c.ParentId.HasValue).ToLookup(c => c.ParentId!.Value,c=>c.Id);
-
-            var result=new HashSet<Guid>();
-            var toVisit = new Queue<Guid>();
-
-            toVisit.Enqueue(root.Id);
-
-            while (toVisit.Count > 0)
-            {
-                var currentId=toVisit.Dequeue();
-
-                if (!result.Add(currentId))
-                    continue;
-
-                foreach(var childId in childrenByParent[currentId])
-                {
-                    toVisit.Enqueue(childId);
-                }
-            }
-
-            return result.ToList();
+            return categoryIds;
         }
 
         public async Task<bool> RemoveImageAsync(Guid productId, Guid imageId)

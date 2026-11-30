@@ -1,6 +1,7 @@
 
 using Souqify.Application.DTOs.Admin;
 using Souqify.Application.DTOs.Specs;
+using Souqify.Application.Models;
 
 namespace Souqify.Application.Interfaces
 {
@@ -8,8 +9,9 @@ namespace Souqify.Application.Interfaces
     {
         Task<IEnumerable<SpecAttributeDto>> GetAllSpecAttributesAsync();
         Task<IEnumerable<CategoryFormSpecDto>> GetCategoryFormAsync(Guid categoryId);
-        Task<List<Guid>> GetSpecAttributeIdsByKeys(List<string> keys);
-        Task<List<Guid>> GetSpecOptionIdsBySlugs(List<string> slugs);
         Task<ProductSpecsDto?> GetProductSpecsAsync(Guid productId);
+        Task<List<SpecOptionCount>> GetSpecOptionCountsAsync(Guid categoryId);
+        Task<List<SpecNumberCount>> GetSpecNumberCountsAsync(Guid categoryId);
+        Task<List<SpecBoolCount>> GetSpecBoolCountsAsync(Guid categoryId);
     }
 }
