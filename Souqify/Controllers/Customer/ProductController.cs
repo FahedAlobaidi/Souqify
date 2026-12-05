@@ -108,6 +108,7 @@ namespace Souqify.Controllers.Customer
                 ["minPrice"] = productQueryParams.MinPrice,
                 ["maxPrice"] = productQueryParams.MaxPrice,
                 ["category"] = productQueryParams.Category,
+                ["search"] = productQueryParams.Search,
                 ["brand"] = productQueryParams.Brand
             };
 

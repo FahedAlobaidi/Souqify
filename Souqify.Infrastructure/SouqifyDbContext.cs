@@ -44,6 +44,8 @@ namespace Souqify.Infrastructure
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+            // CAT-7 search: switch on the pg_trgm module (3-letter pieces), used by the products SearchText index
+            modelBuilder.HasPostgresExtension("pg_trgm");
             modelBuilder.Entity<ApplicationUser>().OwnsOne(user => user.Address);
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(SouqifyDbContext).Assembly);
         }

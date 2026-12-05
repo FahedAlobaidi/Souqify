@@ -8,9 +8,13 @@ namespace Souqify.Domain.Entities
 
         public required string Name { get; set; } = null!;
 
+        public string? ManufacturerPartNumber { get; set; } 
+
         public required string Description { get; set; } = null!;
 
         public decimal BasePrice { get; set; }
+
+        public decimal? CompareAtPrice { get; set; }
 
         public Guid CategoryId { get; set; }
 

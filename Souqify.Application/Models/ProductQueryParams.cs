@@ -16,6 +16,8 @@ namespace Souqify.Application.Models
 
         public decimal? MaxPrice { get; set; }
 
+        public string? Search { get; set; }
+
         public string? Sort { get; set; }
 
         public int CurrentPage { get; set; } = 1;

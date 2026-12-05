@@ -14,6 +14,9 @@ namespace Souqify.Application.DTOs.Admin
 
         public decimal BasePrice { get; set; }
 
+        // CAT-7: the edit page needs it, so the next PUT sends it back instead of erasing the sale
+        public decimal? CompareAtPrice { get; set; }
+
         public string CategoryName { get; set; } = string.Empty;
 
         public Guid CategoryId { get; set; }
@@ -27,6 +30,8 @@ namespace Souqify.Application.DTOs.Admin
         public DateTime? UpdatedAt { get; set; }
 
         public string Brand { get; set; } = string.Empty;
+
+        public string? ManufacturerPartNumber { get; set; } 
 
         public int TotalStock { get; set; }
 

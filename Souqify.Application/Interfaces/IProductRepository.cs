@@ -26,6 +26,7 @@ namespace Souqify.Application.Interfaces
         Task<bool> AreAllProductsAnsweredAsync(Guid categoryId, Guid specAttributeId);
         Task<bool> IsProductHasAnswersAsync(Guid productId);
         Task<bool> IsSKUAlreadyExistsAsync(string sku, Guid currentVariantId);
+        Task<bool> IsMPNAlreadyExistsAsync(string brand, string manufacturerPartNumber, Guid currentProductId);
         void DeactivateProduct(Product product);
         void DeleteProductImage(ProductImage productImage);
         Task<bool> SaveChangesAsync();

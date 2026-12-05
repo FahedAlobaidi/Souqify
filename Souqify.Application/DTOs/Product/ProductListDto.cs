@@ -8,6 +8,10 @@
 
         public decimal BasePrice { get; set; }
 
+        public decimal? CompareAtPrice { get; set; }
+
+        public int? DiscountPercentage { get; set; }
+
         public string Brand { get; set; } = string.Empty;
 
         //i will get this from Category table(entity)

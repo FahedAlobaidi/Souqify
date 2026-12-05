@@ -27,7 +27,9 @@ namespace Souqify.Infrastructure.Queries
             {
                 Id = p.Id,
                 BasePrice = p.BasePrice,
+                CompareAtPrice = p.CompareAtPrice,
                 Brand = p.Brand,
+                ManufacturerPartNumber = p.ManufacturerPartNumber,
                 CategoryId = p.CategoryId,
                 CategoryName = p.Category.Name,
                 Name = p.Name,

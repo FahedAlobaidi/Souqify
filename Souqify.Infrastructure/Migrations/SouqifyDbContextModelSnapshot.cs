@@ -20,6 +20,7 @@ namespace Souqify.Infrastructure.Migrations
                 .HasAnnotation("ProductVersion", "8.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
@@ -509,6 +510,10 @@ namespace Souqify.Infrastructure.Migrations
                     b.Property<Guid>("CategoryId")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("CompareAtPrice")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -529,6 +534,10 @@ namespace Souqify.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("ManufacturerPartNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -540,6 +549,11 @@ namespace Souqify.Infrastructure.Migrations
                         .HasColumnType("xid")
                         .HasColumnName("xmin");
 
+                    b.Property<string>("SearchText")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasComputedColumnSql("lower(regexp_replace(\"Brand\", '[^[:alnum:]]', '', 'g')) || ' ' || lower(regexp_replace(\"Name\", '[^[:alnum:]]', '', 'g')) || ' ' || lower(regexp_replace(coalesce(\"ManufacturerPartNumber\", ''), '[^[:alnum:]]', '', 'g'))", true);
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -547,9 +561,20 @@ namespace Souqify.Infrastructure.Migrations
 
                     b.HasIndex("CategoryId");
 
+                    b.HasIndex("SearchText");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SearchText"), "GIN");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("SearchText"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("Brand", "ManufacturerPartNumber")
+                        .IsUnique()
+                        .HasFilter("\"ManufacturerPartNumber\" IS NOT NULL");
+
                     b.ToTable("Products", null, t =>
                         {
                             t.HasCheckConstraint("CK_BasePrice_MoreThanZero", "\"BasePrice\" > 0");
+
+                            t.HasCheckConstraint("CK_CompareAtPrice_MoreThanBasePrice", "\"CompareAtPrice\" IS NULL OR \"CompareAtPrice\" > \"BasePrice\"");
                         });
                 });
 

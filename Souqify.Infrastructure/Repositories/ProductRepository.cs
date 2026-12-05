@@ -104,6 +104,11 @@ namespace Souqify.Infrastructure.Repositories
             return await _souqifyDbContext.Products.AnyAsync(p => p.Id == productId && (p.SpecValues.Any()));
         }
 
+        public async Task<bool> IsMPNAlreadyExistsAsync(string brand,string manufacturerPartNumber, Guid currentProductId)
+        {
+            return await _souqifyDbContext.Products.AnyAsync(p => p.ManufacturerPartNumber == manufacturerPartNumber && p.Brand == brand && p.Id != currentProductId);
+        }
+
         public async Task<bool> SaveChangesAsync()
         {
             return await _souqifyDbContext.SaveChangesAsync() > 0;

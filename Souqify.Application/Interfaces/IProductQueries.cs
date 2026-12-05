@@ -10,7 +10,7 @@ namespace Souqify.Application.Interfaces
 {
     public interface IProductQueries
     {
-        Task<PagedList<ProductListDto>> GetAllProductsAsync(ProductQueryParams productQueryParams, List<Guid>? categoryIds, Dictionary<Guid, SpecValue> specValues);
+        Task<PagedList<ProductListDto>> GetAllProductsAsync(ProductQueryParams productQueryParams, List<Guid>? categoryIds, Dictionary<Guid, SpecValue> specValues, List<string> searchTexts);
         Task<ProductDetailDto?> GetProductByIdAsync(Guid productId);
         Task<IEnumerable<CartItemDto>> GetCartItemDetailsByVariantIdsAsync(List<Guid> variantIds);
         Task<decimal?> GetFinalPrice(Guid variantId);

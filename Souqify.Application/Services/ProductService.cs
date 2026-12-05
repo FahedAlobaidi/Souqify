@@ -103,6 +103,14 @@ namespace Souqify.Application.Services
             if (hasChildren)
                 throw new BadRequestException("Choose a last-level category, such as Graphic Cards");
 
+            if(createProductDto.ManufacturerPartNumber != null)
+            {
+                var duplicated= await _productRepository.IsMPNAlreadyExistsAsync(createProductDto.Brand,createProductDto.ManufacturerPartNumber, Guid.Empty);
+
+                if (duplicated)
+                    throw new ConflictException($"The MPN {createProductDto.ManufacturerPartNumber} is already existed for this brand {createProductDto.Brand}");
+            }
+
             foreach (var item in createProductDto.Variants)
             {
                 if (!hashedVariantsSku.Add(item.SKU))
@@ -138,7 +146,17 @@ namespace Souqify.Application.Services
 
         public async Task<IEnumerable<ProductListDto>> GetFeaturedProductsAsync()
         {
-            return await _productQueries.GetFeaturedProductsAsync();
+            var featuredProducts = await _productQueries.GetFeaturedProductsAsync();
+
+            foreach (var product in featuredProducts)
+            {
+                if (product.CompareAtPrice == null)
+                    continue;
+
+                product.DiscountPercentage = DiscountHelper.DiscountPercent(product.CompareAtPrice.Value, product.BasePrice);
+            }
+
+            return featuredProducts;
         }
 
         public async Task<IEnumerable<LowStockDto>> GetLowStockVariantsAsync()
@@ -149,6 +167,14 @@ namespace Souqify.Application.Services
         public async Task<ProductDetailDto?> GetProductByIdAsync(Guid id)
         {
             var productDto = await _productQueries.GetProductByIdAsync(id);
+
+            if(productDto == null)
+                return null;
+
+            if (productDto.CompareAtPrice != null)
+            {
+                productDto.DiscountPercentage = DiscountHelper.DiscountPercent(productDto.CompareAtPrice.Value, productDto.BasePrice);
+            }
 
             return productDto;
         }
@@ -174,7 +200,17 @@ namespace Souqify.Application.Services
                 specFilterDict = await GetSpecFilterValuesAsync(categoryIds[0], productQueryParams.SpecFilters);
             }
 
-            var pagedProducts = await _productQueries.GetAllProductsAsync(productQueryParams,categoryIds,specFilterDict);
+            var searchedWords = SearchHelper.GetSearchTerms(productQueryParams.Search);
+
+            var pagedProducts = await _productQueries.GetAllProductsAsync(productQueryParams, categoryIds, specFilterDict, searchedWords);
+
+            foreach(var product in pagedProducts.Items)
+            {
+                if (product.CompareAtPrice == null)
+                    continue;
+
+                product.DiscountPercentage = DiscountHelper.DiscountPercent(product.CompareAtPrice.Value, product.BasePrice);
+            }
 
             return pagedProducts;
         }
@@ -361,6 +397,15 @@ namespace Souqify.Application.Services
 
                 if (await _productRepository.IsProductHasAnswersAsync(productId))
                     throw new ConflictException("This product has spec answers. Clear its specs first, then change its category.");
+            }
+
+            if (updateProductDto.ManufacturerPartNumber != null)
+            {
+                // productId is passed so this product doesn't count as its own duplicate
+                var duplicated = await _productRepository.IsMPNAlreadyExistsAsync(updateProductDto.Brand, updateProductDto.ManufacturerPartNumber, productId);
+
+                if (duplicated)
+                    throw new ConflictException($"{updateProductDto.Brand} already has a product with MPN {updateProductDto.ManufacturerPartNumber}");
             }
 
             foreach (var item in productEntUpdate.Variants)

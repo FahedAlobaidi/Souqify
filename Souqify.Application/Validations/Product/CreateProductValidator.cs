@@ -14,6 +14,11 @@ namespace Souqify.Application.Validations.Product
             RuleFor(p => p.BasePrice).GreaterThan(0);
             RuleFor(p => p.CategoryId).NotEmpty();
             RuleFor(p => p.Brand).NotEmpty().MaximumLength(100);
+            // CAT-7: optional, but when it's sent it must be a real value ("" would break the (Brand, MPN) unique index)
+            RuleFor(p => p.ManufacturerPartNumber)
+                .NotEmpty().WithMessage("ManufacturerPartNumber can be left out, but it can't be sent empty")
+                .MaximumLength(50)
+                .When(p => p.ManufacturerPartNumber != null);
             RuleFor(p => p.Variants).NotEmpty().WithMessage("At least one variant is required");
             RuleForEach(p => p.Variants).SetValidator(new CreateVariantValidator());
             RuleFor(p => p.ProductImages).NotEmpty().WithMessage("At least one image is required");

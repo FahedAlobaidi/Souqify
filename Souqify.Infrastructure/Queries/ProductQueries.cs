@@ -23,12 +23,14 @@ namespace Souqify.Infrastructure.Queries
             _souqifyDbContext = context;
         }
 
-        public async Task<PagedList<ProductListDto>> GetAllProductsAsync(ProductQueryParams productQueryParams,List<Guid>? categoryIds, Dictionary<Guid,SpecValue> specValues)
+        public async Task<PagedList<ProductListDto>> GetAllProductsAsync(ProductQueryParams productQueryParams,List<Guid>? categoryIds, Dictionary<Guid,SpecValue> specValues,List<string> searchTexts)
         {
             var collection = _souqifyDbContext.Products.AsNoTracking().Where(p => p.IsActive);
 
 
             collection = ApplyFilter(productQueryParams, categoryIds ,collection,specValues);
+            collection = ApplySearch(searchTexts, collection);
+            collection = ApplyBestMatchSort(productQueryParams.Sort, searchTexts, collection);
             var totalItems = await collection.CountAsync();
 
             var dtoCollection = collection.Select(p => new ProductListDto
@@ -36,6 +38,7 @@ namespace Souqify.Infrastructure.Queries
                 Id = p.Id,
                 Name = p.Name,
                 BasePrice = p.BasePrice,
+                CompareAtPrice = p.CompareAtPrice,
                 Brand = p.Brand,
                 CategoryName = p.Category.Name,
                 InStock = p.Variants.Any(v => v.StockQuantity > 0 && v.IsActive),
@@ -92,6 +95,7 @@ namespace Souqify.Infrastructure.Queries
                 Id = p.Id,
                 Name = p.Name,
                 BasePrice = p.BasePrice,
+                CompareAtPrice = p.CompareAtPrice,
                 CategoryName = p.Category.Name,
                 Brand = p.Brand,
                 InStock = p.Variants.Any(v => v.StockQuantity > 0 && v.IsActive),
@@ -115,8 +119,10 @@ namespace Souqify.Infrastructure.Queries
                 Name = p.Name,
                 Description = p.Description,
                 BasePrice = p.BasePrice,
+                CompareAtPrice = p.CompareAtPrice,
                 IsFeatured = p.IsFeatured,
                 Brand = p.Brand,
+                ManufacturerPartNumber=p.ManufacturerPartNumber,
                 CategoryName = p.Category.Name,
                 Variants = p.Variants.Where(v => v.IsActive).Select(v => new VariantDto
                 {
@@ -269,6 +275,39 @@ namespace Souqify.Infrastructure.Queries
             }
 
             collection = ApplySpecFilters(collection, specValues);
+
+            return collection;
+        }
+
+        private IQueryable<Product> ApplySearch(List<string> searchTexts, IQueryable<Product> collection)
+        {
+            if (searchTexts.Count == 0)
+                return collection;
+
+            foreach(var piece in  searchTexts)
+            {
+                collection = collection.Where(p => EF.Functions.Like(EF.Property<string>(p, "SearchText"), "%" + piece + "%"));
+            }
+
+            return collection;
+        }
+
+        // CAT-7.3 step 5: best match first, only when the customer searched and did not choose a sort.
+        // A sort the customer chose (price, name) always wins, so this method does nothing then.
+        private IQueryable<Product> ApplyBestMatchSort(string? sort, List<string> searchTexts, IQueryable<Product> collection)
+        {
+            if (searchTexts.Count == 0 || !string.IsNullOrWhiteSpace(sort))
+                return collection;
+
+            // the pieces glued together, "rtx 5070" -> "rtx5070"
+            var piecesTogether = string.Join("", searchTexts);
+
+            // this OrderBy replaces the default CreatedAt order that ApplySort added
+            collection = collection
+                .OrderBy(p => EF.Functions.Like(EF.Property<string>(p, "SearchText"), "%" + piecesTogether + "%") ? 0 : 1) // 1) the pieces side by side, the way the customer typed them
+                .ThenBy(p => p.Name.Length)     // 2) shorter name = fewer extra words, "RTX 5070" before "RTX 5070 Ti"
+                .ThenBy(p => p.CreatedAt)       // 3) the same as the default order
+                .ThenBy(p => p.Id);             // 4) never a tie, so page 2 never repeats a product from page 1
 
             return collection;
         }

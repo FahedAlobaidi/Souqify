@@ -13,12 +13,18 @@ namespace Souqify.Application.DTOs.Product
 
         public decimal BasePrice { get; set; }
 
+        public decimal? CompareAtPrice { get; set; }
+
+        public int? DiscountPercentage { get; set; }
+
         //from Category table
         public string CategoryName { get; set; } = string.Empty;
 
         public bool IsFeatured { get; set; }
 
         public string Brand { get; set; } = string.Empty;
+
+        public string? ManufacturerPartNumber { get; set; } 
 
         public List<ProductImageDto> ProductImages { get; set; } = new List<ProductImageDto>();
 
