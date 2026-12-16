@@ -296,8 +296,6 @@ namespace Souqify.Application.Services
             throw new BadRequestException($"You cant continue the payment process for this order,bcs payment status is: {confirmPaymentStatus}");
         }
 
-        
-
         //Webhook handler
         public async Task HandlePaymentEventAsync(string rawBody, string signature)
         {

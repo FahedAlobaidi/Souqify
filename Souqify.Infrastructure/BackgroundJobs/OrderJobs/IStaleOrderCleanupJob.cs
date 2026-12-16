@@ -7,6 +7,6 @@ namespace Souqify.Infrastructure.BackgroundJobs.OrderJobs
     {
         [AutomaticRetry(Attempts = 0)]
         [DisableConcurrentExecution(timeoutInSeconds: 30)]
-        public Task RunAsync(PaymentMethod paymentMethod, CancellationToken cn);
+        Task RunAsync(PaymentMethod paymentMethod, CancellationToken cn);
     }
 }

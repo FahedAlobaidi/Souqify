@@ -1,8 +1,9 @@
-﻿
+﻿                                                                   
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Souqify.Domain.Entities;
 using System.Security.Claims;
 using System.Text.Json;
@@ -13,10 +14,12 @@ namespace Souqify.Infrastructure.Auditing
     {
         private readonly IHttpContextAccessor _httpContextAccessor;
         private List<AuditEntry> _pendingEntry=new();
+        private readonly ILogger<AuditIntercepter> _logger;
 
-        public AuditIntercepter(IHttpContextAccessor httpContextAccessor)
+        public AuditIntercepter(IHttpContextAccessor httpContextAccessor,ILogger<AuditIntercepter> logger)
         {
             _httpContextAccessor = httpContextAccessor;
+            _logger = logger;
         }
 
         public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
@@ -116,11 +119,11 @@ namespace Souqify.Infrastructure.Auditing
             return result;
         }
 
-        public override async Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
+        public override Task SaveChangesFailedAsync(DbContextErrorEventData eventData, CancellationToken cancellationToken = default)
         {
             if(eventData.Context is null)
             {
-                return;
+                return Task.CompletedTask;
             }
 
             var httpContext = _httpContextAccessor.HttpContext;
@@ -131,26 +134,14 @@ namespace Souqify.Infrastructure.Auditing
 
             foreach(var item in _pendingEntry)
             {
-                var audetLog = new AuditLog
-                {
-                    UserId = userId,
-                    UserEmail = userEmail,
-                    IpAddress = ipAddress,
-                    EntityName = item.EntityName,
-                    Action = item.Action,
-                    NewValues = item.NewValues.Any() ? JsonSerializer.Serialize(item.NewValues) : null,
-                    OldValues = item.OldValues.Any() ? JsonSerializer.Serialize(item.OldValues) : null,
-                    Timestamp = DateTime.UtcNow,
-                    Succeeded = false,
-                    ErrorMessage = eventData.Exception.Message
-                };
 
-                eventData.Context.Set<AuditLog>().Add(audetLog);
+                _logger.LogWarning("Save failed for {EntityName} ({Action}). User {UserId}, IP {IpAddress}. Error: {Error}",
+                    item.EntityName, item.Action, userId, ipAddress, eventData.Exception.InnerException?.Message ?? eventData.Exception.Message);
             }
 
-            await eventData.Context.SaveChangesAsync();
-
             _pendingEntry.Clear();
+
+            return Task.CompletedTask;
         }
     }
 }

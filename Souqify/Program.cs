@@ -27,7 +27,9 @@ using ProductService = Souqify.Application.Services.ProductService;
 using Souqify.Infrastructure.Payment;
 using Souqify.Application.Options;
 using Souqify.Infrastructure.BackgroundJobs.OrderJobs;
+using Souqify.Infrastructure.BackgroundJobs.EmailJobs;
 using Souqify.Infrastructure.Seeding;
+using Souqify.Infrastructure.Email;
 using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -254,14 +256,24 @@ builder.Services.AddScoped<IOrderQueries, OrderQueries>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IPaymentGateway, StripePaymentGateway>();
 builder.Services.AddScoped<IStaleOrderCleanupJob, StaleOrderCleanupJob>();
+builder.Services.AddScoped<IEmailJob, EmailJob>();
 builder.Services.AddScoped<ISpecRepository, SpecRepository>();
 builder.Services.AddScoped<ISpecQueries, SpecQueries>();
 builder.Services.AddScoped<ISpecService, SpecService>();
 builder.Services.AddScoped<SpecSeeder>();
+builder.Services.AddScoped<IEmailSender, MailkitEmailSender>();
+builder.Services.AddScoped<IEmailRepository, EmailRepository>();
+builder.Services.AddScoped<IEmailQueue, HangfireEmailQueue>();
 
 
 builder.Services.AddOptions<StaleOrderCancellationOptions>()
     .Bind(builder.Configuration.GetSection(StaleOrderCancellationOptions.suctionName));
+
+builder.Services.AddOptions<EmailSenderOptions>()
+    .Bind(builder.Configuration.GetSection(EmailSenderOptions.SectionName));
+
+builder.Services.AddOptions<EmailOutboxOptions>()
+    .Bind(builder.Configuration.GetSection(EmailOutboxOptions.SectionName));
 
 
 builder.Services.AddDataProtection();

@@ -4,7 +4,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Souqify;
+using Souqify.Application.Interfaces;
 using Souqify.Infrastructure;
+using SouqifyTests.Fakes;
 using Testcontainers.PostgreSql;
 
 
@@ -40,6 +42,15 @@ namespace SouqifyTests
                 // Add DbContext with test container connection string
                 services.AddDbContext<SouqifyDbContext>(options =>
                 options.UseNpgsql(testcontainersDatabase.GetConnectionString()));
+
+                // Replace the real email queue: it needs Hangfire, and Hangfire is off in the tests
+                var emailQueueDescriptor = services.SingleOrDefault(
+                    d => d.ServiceType == typeof(IEmailQueue));
+
+                if (emailQueueDescriptor != null)
+                    services.Remove(emailQueueDescriptor);
+
+                services.AddSingleton<IEmailQueue, FakeEmailQueue>();
 
                 var sp = services.BuildServiceProvider();
                 using var scope = sp.CreateScope();

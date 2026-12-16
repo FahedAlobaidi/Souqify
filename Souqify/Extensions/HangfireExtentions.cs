@@ -3,6 +3,7 @@ using Hangfire.PostgreSql;
 using Microsoft.Extensions.Options;
 using Souqify.Application.Options;
 using Souqify.Domain.Entities.Enums;
+using Souqify.Infrastructure.BackgroundJobs.EmailJobs;
 using Souqify.Infrastructure.BackgroundJobs.OrderJobs;
 
 namespace Souqify.Extensions
@@ -55,21 +56,36 @@ namespace Souqify.Extensions
 
             var cleanupOptions = webApplication.Services.GetRequiredService<IOptions<StaleOrderCancellationOptions>>().Value;
 
-            var recurringJob=webApplication.Services.GetRequiredService<IRecurringJobManager>();
+            var recurringJobManager=webApplication.Services.GetRequiredService<IRecurringJobManager>();
 
             if (cleanupOptions.Enabled)
             {
-                recurringJob.AddOrUpdate<IStaleOrderCleanupJob>(
+                recurringJobManager.AddOrUpdate<IStaleOrderCleanupJob>(
                 "cancel-stale-card-order",
                 job => job.RunAsync(PaymentMethod.Card, CancellationToken.None),
                 cleanupOptions.Schedule);
             }
             else
             {
-                recurringJob.RemoveIfExists("cancel-stale-card-order");
+                recurringJobManager.RemoveIfExists("cancel-stale-card-order");
             }
 
-            //recurringJob.AddOrUpdate<IStaleOrderCleanupJob>(
+            var emailOutboxOptions = webApplication.Services.GetRequiredService<IOptions<EmailOutboxOptions>>().Value;
+
+            //the safety net: sends every Pending row on the schedule (every minute). New emails are sent right away by Enqueue after the save.
+            if (emailOutboxOptions.Enabled)
+            {
+                recurringJobManager.AddOrUpdate<IEmailJob>(
+                "send-pending-emails",
+                job => job.RunAsync(emailOutboxOptions.BatchSize, CancellationToken.None),
+                emailOutboxOptions.Schedule);
+            }
+            else
+            {
+                recurringJobManager.RemoveIfExists("send-pending-emails");
+            }
+
+            //recurringJobManager.AddOrUpdate<IStaleOrderCleanupJob>(
             //    "cancel-stale-COD-order",
             //    job => job.RunAsync(PaymentMethod.CashOnDelivery, CancellationToken.None),
             //    cleanupOptions.Schedule);

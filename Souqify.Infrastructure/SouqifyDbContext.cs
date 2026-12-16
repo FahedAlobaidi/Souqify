@@ -35,6 +35,8 @@ namespace Souqify.Infrastructure
 
         public DbSet<ProductSpecValue> ProductSpecValues { get; set; }
 
+        public DbSet<OutboxEmail> OutboxEmails { get; set; }
+
         public SouqifyDbContext(DbContextOptions<SouqifyDbContext> options)
             : base(options)
         {
