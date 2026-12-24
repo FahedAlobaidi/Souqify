@@ -20,6 +20,10 @@ namespace Souqify.Application.Services
         private readonly IProductRepository _productRepository;
         private readonly ICartRepository _cartRepository;
         private readonly IProductQueries _productQueries;
+        private readonly IUserQueries _userQueries;
+        private readonly IEmailBodyRenderer _emailBodyRenderer;
+        private readonly IEmailRepository _emailRepository;
+        private readonly IEmailQueue _emailQueue;
         private readonly IPaymentGateway _paymentGateway;
         private readonly StaleOrderCancellationOptions _options;
         private readonly TimeProvider _timeProvider;
@@ -30,13 +34,19 @@ namespace Souqify.Application.Services
         private const string Alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
         private const int SuffixLength = 8;
 
-        public OrderService(IOrderRepository orderRepository, IOrderQueries orderQueries,IProductRepository productRepository, ICartRepository cartRepository,IProductQueries productQueries,IPaymentGateway paymentGateway,IOptions<StaleOrderCancellationOptions> options, TimeProvider timeProvider, IMapper mapper,ILogger<OrderService> logger)
+        public OrderService(IOrderRepository orderRepository, IOrderQueries orderQueries,IProductRepository productRepository, ICartRepository cartRepository,IProductQueries productQueries,
+            IUserQueries userQueries,IEmailBodyRenderer emailBodyRenderer,IEmailRepository emailRepository,IEmailQueue emailQueue,IPaymentGateway paymentGateway,IOptions<StaleOrderCancellationOptions> options,
+            TimeProvider timeProvider, IMapper mapper,ILogger<OrderService> logger)
         {
             _orderRepository = orderRepository;
             _orderQueries = orderQueries;
             _productRepository = productRepository;
             _cartRepository = cartRepository;
             _productQueries = productQueries;
+            _userQueries = userQueries;
+            _emailBodyRenderer = emailBodyRenderer;
+            _emailRepository = emailRepository;
+            _emailQueue = emailQueue;
             _paymentGateway = paymentGateway;
             _options = options.Value;
             _timeProvider = timeProvider;
@@ -372,7 +382,43 @@ namespace Souqify.Application.Services
                     {
                         orderEnt.MarkPaid();
                         orderEnt.Confirm();
+
+                        OutboxEmail? emailRow = null;
+
+                        try
+                        {
+                            var customerContactDto = await _userQueries.GetCustomerContactAsync(orderEnt.UserId);
+
+                            if (customerContactDto == null)
+                                throw new InvalidOperationException($"User {orderEnt.UserId} was not found");
+
+                            var emailBody = await _emailBodyRenderer.OrderConfirmationAsync(orderEnt, customerContactDto.FirstName);
+
+                            if (string.IsNullOrWhiteSpace(emailBody))
+                                throw new InvalidOperationException($"Email body for order {orderEnt.OrderNumber} is empty");
+
+                            emailRow = new OutboxEmail
+                            {
+                                CreatedAt = DateTime.UtcNow,
+                                OrderId = orderEnt.Id,
+                                Subject = $"Your order {orderEnt.OrderNumber} is confirmed",
+                                ToEmail = customerContactDto.Email,
+                                Body = emailBody,
+                                TryCount = 0
+                            };
+
+                            _emailRepository.AddEmail(emailRow);
+
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger.LogError(ex, "Could not create the email for order {OrderNumber}", orderEnt.OrderNumber);
+                        }
+
                         await _orderRepository.SaveChangesAsync();
+
+                        if (emailRow != null)
+                            _emailQueue.Enqueue(emailRow.Id);
 
                         return PaymentConfirmationResult.Paid;
                     }

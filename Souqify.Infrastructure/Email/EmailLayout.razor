@@ -1,0 +1,17 @@
+﻿<html>
+	<body>
+		<h1>Souqify Store</h1>
+		<h2>@Title</h2>
+
+		@ChildContent
+
+		<p>Amman, Jordan</p>
+	</body>
+</html>
+
+
+@code{
+	[Parameter] public string Title { get; set; } = null!;
+	[Parameter] public RenderFragment? ChildContent { get; set; }
+
+}

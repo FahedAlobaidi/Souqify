@@ -1,0 +1,43 @@
+﻿@using Souqify.Domain.Entities
+@using System.Globalization
+
+<EmailLayout Title="Your order">
+    <p>Hi @FirstName,</p>
+    <p>Order number: @Order.OrderNumber</p>
+
+    <table cellpadding="8">
+        <tr>
+            <th>Product</th>
+            <th>Variant</th>
+            <th>Quantity</th>
+            <th>Price (@Order.Currency)</th>
+            <th>Total (@Order.Currency)</th>
+        </tr>
+
+        @foreach(var item in Order.Items)
+        {
+            <tr>
+                <td>@item.ProductImageSnapshot</td>
+                <td>@item.VariantSnapshot</td>
+                <td>@item.Quantity</td>
+                <td>@Money(item.UnitPrice)</td>
+                <td>@Money(item.LineTotal)</td>
+            </tr>
+        }
+    </table>
+
+    <p>Subtotal: @Money(Order.Subtotal) (@Order.Currency)</p>
+    <p>Shipping cost: @Money(Order.ShippingCost) (@Order.Currency)</p>
+
+    <p>Adress: @Order.ShippingAddress.City, @Order.ShippingAddress.Street</p>
+</EmailLayout>
+
+@code {
+    [Parameter] public Order Order { get; set; } = null!;
+    [Parameter] public string FirstName { get; set; } = "";
+
+    private string Money(decimal value)
+    {
+        return value.ToString("0.00", CultureInfo.InvariantCulture);
+    }
+}

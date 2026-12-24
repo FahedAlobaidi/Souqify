@@ -253,6 +253,7 @@ builder.Services.AddScoped<ICacheStore, CacheStore>();
 builder.Services.AddScoped<IGuestCookieService, GuestCookieService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IOrderQueries, OrderQueries>();
+builder.Services.AddScoped<IUserQueries, UserQueries>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IPaymentGateway, StripePaymentGateway>();
 builder.Services.AddScoped<IStaleOrderCleanupJob, StaleOrderCleanupJob>();
@@ -264,6 +265,7 @@ builder.Services.AddScoped<SpecSeeder>();
 builder.Services.AddScoped<IEmailSender, MailkitEmailSender>();
 builder.Services.AddScoped<IEmailRepository, EmailRepository>();
 builder.Services.AddScoped<IEmailQueue, HangfireEmailQueue>();
+builder.Services.AddScoped<IEmailBodyRenderer, RazorEmailBodyRenderer>();
 
 
 builder.Services.AddOptions<StaleOrderCancellationOptions>()
