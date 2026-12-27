@@ -38,6 +38,24 @@ namespace Souqify.Controllers.Auth
             return Ok(response);
         }
 
+        [HttpPost("forgot-password")]
+        [EnableRateLimiting("LoginLimiter")]
+        public async Task<ActionResult> ForgetPassword([FromBody] ForgotPasswordRequestDto forgotPasswordRequestDto)
+        {
+            await _authService.ForgotPasswordAsync(forgotPasswordRequestDto.Email);
+
+            return Ok();
+        }
+
+        [HttpPost("reset-password")]
+        [EnableRateLimiting("LoginLimiter")]
+        public async Task<ActionResult> ResetPassword([FromBody]  ResetPasswordRequestDto resetPasswordRequestDto)
+        {
+            await _authService.ResetPassword(resetPasswordRequestDto);
+
+            return Ok();
+        }
+
         [HttpPost("login")]
         [EnableRateLimiting("LoginLimiter")]
         public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto loginRequestDto)
@@ -50,11 +68,11 @@ namespace Souqify.Controllers.Auth
             return Ok(response);
         }
 
-        [HttpPost("refresh/{refreshTokenString}")]
+        [HttpPost("refresh")]
         [EnableRateLimiting("RefreshLimiter")]
-        public async Task<ActionResult<AuthResponseDto>> Refresh(string refreshTokenString)
+        public async Task<ActionResult<AuthResponseDto>> Refresh([FromBody] RefreshTokenRequestDto refreshTokenRequestDto)
         {
-            var response = await _authService.RefreshAsync(refreshTokenString);
+            var response = await _authService.RefreshAsync(refreshTokenRequestDto.RefreshToken);
 
             return Ok(response);
         }

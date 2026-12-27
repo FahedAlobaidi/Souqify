@@ -17,7 +17,7 @@
         @foreach(var item in Order.Items)
         {
             <tr>
-                <td>@item.ProductImageSnapshot</td>
+                <td>@item.ProductNameSnapshot</td>
                 <td>@item.VariantSnapshot</td>
                 <td>@item.Quantity</td>
                 <td>@Money(item.UnitPrice)</td>
@@ -28,6 +28,7 @@
 
     <p>Subtotal: @Money(Order.Subtotal) (@Order.Currency)</p>
     <p>Shipping cost: @Money(Order.ShippingCost) (@Order.Currency)</p>
+    <p>Total: @Money(Order.TotalAmount) (@Order.Currency)</p>
 
     <p>Adress: @Order.ShippingAddress.City, @Order.ShippingAddress.Street</p>
 </EmailLayout>

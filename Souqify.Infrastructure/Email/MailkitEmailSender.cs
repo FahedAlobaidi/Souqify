@@ -36,7 +36,7 @@ namespace Souqify.Infrastructure.Email
             var builder = new BodyBuilder()
             {
                 HtmlBody = outboxEmail.Body,
-                TextBody = System.Text.RegularExpressions.Regex.Replace(outboxEmail.Body, "<.*?>", "")
+                TextBody = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(outboxEmail.Body, "<.*?>", ""))
             };
 
             message.Body=builder.ToMessageBody();

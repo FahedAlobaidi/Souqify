@@ -55,6 +55,8 @@ var audience = builder.Configuration["Authentication:Audience"]
     ?? throw new InvalidOperationException("Authentication: Audience not configured");
 var key = builder.Configuration["Authentication:SecretKey"]
     ?? throw new InvalidOperationException("Authentication: Secret key not configured");
+var passwordResetLifeSpane = builder.Configuration["Authentication:ResetTokenMinutes"]
+    ?? throw new InvalidOperationException("Authentication: password reset life span not configured");
 
 //redis
 builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
@@ -102,7 +104,12 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole<Guid>>(options =>
     options.Lockout.MaxFailedAccessAttempts = 5;
     options.Lockout.AllowedForNewUsers = true;
     options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(3);
-}).AddEntityFrameworkStores<SouqifyDbContext>();
+}).AddEntityFrameworkStores<SouqifyDbContext>().AddDefaultTokenProviders();
+
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+{
+    options.TokenLifespan = TimeSpan.FromMinutes(double.Parse(passwordResetLifeSpane));
+});
 
 
 builder.Services.AddAuthentication(options =>

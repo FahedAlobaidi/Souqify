@@ -6,6 +6,7 @@ namespace Souqify.Application.Interfaces
 {
     public interface IEmailBodyRenderer
     {
-        public Task<string> OrderConfirmationAsync(Order order,string firstName);
+        Task<string> OrderConfirmationAsync(Order order,string firstName);
+        Task<string> ResetPasswordAsync(string firstName, string link, int time);
     }
 }

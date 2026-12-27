@@ -2,9 +2,12 @@
 
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Souqify.Domain.Entities;
+using Souqify.Infrastructure.Identity;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Json;
 
@@ -49,19 +52,42 @@ namespace Souqify.Infrastructure.Auditing
                     switch (entityEntry.State)
                     {
                         case EntityState.Added:
-                            auditEntry.NewValues[prop.Metadata.Name] = prop.CurrentValue;
+                            if(IsSecretProperty(entityEntry,prop))
+                            {
+                                auditEntry.NewValues[prop.Metadata.Name] = "***";
+                            }
+                            else
+                            {
+                                auditEntry.NewValues[prop.Metadata.Name] = prop.CurrentValue;
+                            }
+                            
                             break;
 
                         case EntityState.Modified:
                             if (prop.IsModified && !Equals(prop.OriginalValue , prop.CurrentValue))
                             {
-                                auditEntry.NewValues[prop.Metadata.Name] = prop.CurrentValue;
-                                auditEntry.OldValues[prop.Metadata.Name] = prop.OriginalValue;
+                                if (IsSecretProperty(entityEntry, prop))
+                                {
+                                    auditEntry.NewValues[prop.Metadata.Name] = "***";
+                                    auditEntry.OldValues[prop.Metadata.Name] = "***";
+                                }
+                                else
+                                {
+                                    auditEntry.NewValues[prop.Metadata.Name] = prop.CurrentValue;
+                                    auditEntry.OldValues[prop.Metadata.Name] = prop.OriginalValue;
+                                }
                             }
                             break;
 
                         case EntityState.Deleted:
-                            auditEntry.OldValues[prop.Metadata.Name] = prop.OriginalValue;
+                            if(IsSecretProperty(entityEntry,prop))
+                            {
+                                auditEntry.OldValues[prop.Metadata.Name] = "***";
+                            }
+                            else
+                            {
+                                auditEntry.OldValues[prop.Metadata.Name] = prop.OriginalValue;
+                            }
                             break;
                     }
                 }
@@ -70,6 +96,26 @@ namespace Souqify.Infrastructure.Auditing
                 
 
             return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+
+        private static bool IsSecretProperty(EntityEntry entityEntry, PropertyEntry prop)
+        {
+            var name = prop.Metadata.Name;
+
+            if (entityEntry.Entity is ApplicationUser)
+                return name == nameof(ApplicationUser.PasswordHash) || name == nameof(ApplicationUser.SecurityStamp);
+
+            if (entityEntry.Entity is RefreshToken)
+                return name == nameof(RefreshToken.Token) || name == nameof(RefreshToken.ReplacedByToken);
+
+            if (entityEntry.Entity is OutboxEmail)
+                return name == nameof(OutboxEmail.Body);
+
+            return false;
+
+            //first version, for the tokens and the email only:
+            //return (entityEntry.Entity is RefreshToken || entityEntry.Entity is OutboxEmail) &&
+            //    (prop.Metadata.Name == nameof(RefreshToken.Token)||prop.Metadata.Name==nameof(RefreshToken.ReplacedByToken) || prop.Metadata.Name==nameof(OutboxEmail.Body));
         }
 
         public override async ValueTask<int> SavedChangesAsync(SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
@@ -81,9 +127,9 @@ namespace Souqify.Infrastructure.Auditing
             }
 
             var httpContext = _httpContextAccessor.HttpContext;
-            var userIdClaim = httpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userIdClaim = httpContext?.User.FindFirstValue(JwtRegisteredClaimNames.Sub);
             Guid? userId = Guid.TryParse(userIdClaim, out var parsed) ? parsed : null;
-            var userEmail = httpContext?.User.FindFirstValue(ClaimTypes.Email);
+            var userEmail = httpContext?.User.FindFirstValue(JwtRegisteredClaimNames.Email);
             var ipAddress = httpContext?.Connection.RemoteIpAddress?.ToString();
 
             foreach(var item in _pendingEntry)
@@ -127,9 +173,9 @@ namespace Souqify.Infrastructure.Auditing
             }
 
             var httpContext = _httpContextAccessor.HttpContext;
-            var userEmail = httpContext?.User.FindFirstValue(ClaimTypes.Email);
+            var userEmail = httpContext?.User.FindFirstValue(JwtRegisteredClaimNames.Email);
             var ipAddress = httpContext?.Connection.RemoteIpAddress?.ToString();
-            var userIdCliam= httpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var userIdCliam= httpContext?.User.FindFirstValue(JwtRegisteredClaimNames.Sub);
             Guid? userId = Guid.TryParse(userIdCliam, out var parse) ? parse : null;
 
             foreach(var item in _pendingEntry)

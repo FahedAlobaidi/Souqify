@@ -3,10 +3,12 @@ using AutoMapper;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Souqify.Application.DTOs.Auth;
 using Souqify.Application.Exceptions;
 using Souqify.Application.Interfaces;
 using Souqify.Domain.Entities;
+using Souqify.Domain.Entities.Enums;
 using Souqify.Infrastructure.Identity;
 using System.Security.Cryptography.Xml;
 
@@ -19,16 +21,24 @@ namespace Souqify.Infrastructure.Auth
         private readonly IJwtTokenService _jwtTokenService;
         private readonly IRefreshTokenRepository _refreshToken;
         private readonly SouqifyDbContext _souqifyDbContext;
+        private readonly IEmailBodyRenderer _emailBodyRenderer;
+        private readonly IEmailRepository _emailRepository;
+        private readonly IEmailQueue _emailQueue;
         private readonly IConfiguration _configuration;
+        private readonly ILogger<AuthService> _logger;
 
-        public AuthService(UserManager<ApplicationUser> userManager,SignInManager<ApplicationUser>signInManager,SouqifyDbContext souqifyDbContext,IConfiguration configuration, IJwtTokenService jwtTokenService,IRefreshTokenRepository refreshToken)
+        public AuthService(UserManager<ApplicationUser> userManager,SignInManager<ApplicationUser>signInManager,SouqifyDbContext souqifyDbContext,IConfiguration configuration, IJwtTokenService jwtTokenService,IEmailBodyRenderer emailBodyRenderer,IEmailRepository emailRepository,IEmailQueue emailQueue,IRefreshTokenRepository refreshToken,ILogger<AuthService> logger)
         {
             _userManager = userManager;
             _signInManager = signInManager;
             _souqifyDbContext = souqifyDbContext;
             _configuration = configuration;
             _jwtTokenService = jwtTokenService;
+            _emailBodyRenderer = emailBodyRenderer;
+            _emailRepository = emailRepository;
+            _emailQueue = emailQueue;
             _refreshToken = refreshToken;
+            _logger = logger;
         }
 
         public async Task<AuthResponseDto> LoginAsync(LoginRequestDto loginRequestDto)
@@ -190,6 +200,85 @@ namespace Souqify.Infrastructure.Auth
                 await transaction.RollbackAsync();
                 throw;
             }
+        }
+
+        public async Task ForgotPasswordAsync(string email)
+        {
+            var user= await _userManager.FindByEmailAsync(email);
+
+            if (user == null)
+                return;
+
+            try
+            {
+                var passwordResetToken= await _userManager.GeneratePasswordResetTokenAsync(user);
+
+                var link = $"{_configuration["Authentication:ResetPageUrl"]}?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(passwordResetToken)}";
+
+                var resetTokenMinutes = int.Parse(_configuration["Authentication:ResetTokenMinutes"]!);
+
+                var emailBody = await _emailBodyRenderer.ResetPasswordAsync(user.FirstName, link, resetTokenMinutes);
+
+                var emailRow = new OutboxEmail
+                {
+                    Body = emailBody,
+                    Subject = "Reset password",
+                    ToEmail = user.Email!,
+                    CreatedAt = DateTime.UtcNow,
+                    Status = EmailStatus.Pending,
+                    TryCount = 0
+                };
+
+                _emailRepository.AddEmail(emailRow);
+
+                await _emailRepository.SaveChangesAsync();
+
+                _emailQueue.Enqueue(emailRow.Id);
+            }
+            catch (Exception ex)
+            {
+                //the user id only, never the link or the token: whoever reads them can change the password
+                _logger.LogError(ex, "Could not create the reset email for user {UserId}", user.Id);
+            }
+        }
+
+        public async Task ResetPassword(ResetPasswordRequestDto resetPasswordRequestDto)
+        {
+            var user = await _userManager.FindByEmailAsync(resetPasswordRequestDto.Email);
+
+            if (user == null)
+                throw new BadRequestException("Invalid or expired link");
+
+            using var transaction = await _souqifyDbContext.Database.BeginTransactionAsync();
+            try
+            {
+                var result = await _userManager.ResetPasswordAsync(user, resetPasswordRequestDto.Token, resetPasswordRequestDto.NewPassword);
+
+                if (!result.Succeeded)
+                {
+                    if (result.Errors.Any(e => e.Code == "InvalidToken"))
+                        throw new BadRequestException("Invalid or expired link");
+
+                    var error = string.Join(", ", result.Errors.Select(e => e.Description));
+
+                    throw new BadRequestException(error);
+                }
+
+                await _userManager.SetLockoutEndDateAsync(user, null);//reset lock count
+
+                await _refreshToken.RevokAllForUserAsync(user.Id);
+
+                await _refreshToken.SaveChanges();
+
+                await transaction.CommitAsync();
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
+
+            
         }
 
         //generate the initial refresh token

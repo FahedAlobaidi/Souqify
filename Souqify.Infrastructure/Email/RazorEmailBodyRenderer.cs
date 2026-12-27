@@ -38,5 +38,27 @@ namespace Souqify.Infrastructure.Email
 
             return html;
         }
+
+        public async Task<string> ResetPasswordAsync(string firstName,string link,int time)
+        {
+            await using var htmlrenderer=new HtmlRenderer(_serviceProvider, _loggerFactory);
+
+            var html = await htmlrenderer.Dispatcher.InvokeAsync(async () =>
+            {
+                var dictionary = new Dictionary<string, object?>
+                {
+                    { nameof(ForgetPasswordEmail.FirstName),firstName },
+                    {nameof(ForgetPasswordEmail.Link),link },
+                    {nameof(ForgetPasswordEmail.Time),time }
+                };
+
+                var parameters = ParameterView.FromDictionary(dictionary);
+                var output = await htmlrenderer.RenderComponentAsync<ForgetPasswordEmail>(parameters);
+
+                return output.ToHtmlString();
+            });
+
+            return html;
+        }
     }
 }
